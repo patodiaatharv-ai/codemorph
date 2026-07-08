@@ -47,7 +47,11 @@ export default function RunPanel({
   onDownload,
 }: RunPanelProps) {
   const monacoLang = findLanguage(language)?.monacoId ?? "plaintext";
-  const isLive = LIVE_RUN_LANGUAGES.has(language);
+  // The live-run WebSocket server is a local-only, unsandboxed dev tool (see
+  // server/live-run-server.mjs) — it's intentionally not part of the public deployment.
+  // Fall back to the normal batch stdin-box flow there instead of a dead connection attempt.
+  const liveRunConfigured = Boolean(process.env.NEXT_PUBLIC_LIVE_RUN_WS_URL);
+  const isLive = liveRunConfigured && LIVE_RUN_LANGUAGES.has(language);
 
   const [liveRunSignal, setLiveRunSignal] = useState(0);
   const [liveStatus, setLiveStatus] = useState<"idle" | "running" | "exited" | "error">("idle");
