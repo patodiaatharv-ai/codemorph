@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --panel: #f5f5f5;
+  --panel-border: #e2e2e2;
+  --accent: #2563eb;
+  --accent-2: #7c3aed;
+  --glow-accent: rgba(37, 99, 235, 0.35);
+  --glow-accent-2: rgba(124, 58, 237, 0.25);
+}
+
+.dark {
+  --background: #05060a;
+  --foreground: #e8f1ff;
+  --panel: #0b0d14;
+  --panel-border: #1c2130;
+  --accent: #22d3ee;
+  --accent-2: #a855f7;
+  --glow-accent: rgba(34, 211, 238, 0.35);
+  --glow-accent-2: rgba(168, 85, 247, 0.3);
+  /* Much fainter variants, dedicated to the ambient page background only — the button/focus/
+     running glows above stay vivid, this is just a whisper of color behind the UI. */
+  --bg-glow-1: rgba(34, 211, 238, 0.06);
+  --bg-glow-2: rgba(168, 85, 247, 0.05);
+  --bg-grid-line: rgba(255, 255, 255, 0.025);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-panel-border: var(--panel-border);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Ambient drifting background mesh — very low opacity, slow, non-distracting */
+@keyframes bg-drift {
+  0% {
+    background-position:
+      0% 0%,
+      0 0,
+      0 0;
+  }
+  100% {
+    background-position:
+      -8% 6%,
+      40px 40px,
+      40px 40px;
+  }
+}
+
+.animated-grid-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.dark .animated-grid-bg {
+  opacity: 1;
+  background-image:
+    radial-gradient(circle at 20% 20%, var(--bg-glow-1) 0%, transparent 35%),
+    linear-gradient(var(--bg-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid-line) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    48px 48px,
+    48px 48px;
+  background-color: var(--background);
+  animation: bg-drift 60s ease-in-out infinite alternate;
+}
+
+.dark .animated-grid-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 80% 75%, var(--bg-glow-2) 0%, transparent 40%);
+}
+
+/* Slow, gentle breathing glow — used for the "running" editor border and live indicators */
+@keyframes glow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px var(--glow-accent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--glow-accent),
+      0 0 18px 2px var(--glow-accent);
+  }
+}
+
+.glow-running {
+  animation: glow-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--glow-accent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+.live-dot {
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+
+/* Tab-switch transition — quick, clean slide + fade, no bounce */
+@keyframes tab-in-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tab-in-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.tab-panel-enter-right {
+  animation: tab-in-from-right 0.18s ease-out;
+}
+
+.tab-panel-enter-left {
+  animation: tab-in-from-left 0.18s ease-out;
+}
