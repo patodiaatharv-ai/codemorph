@@ -27,6 +27,8 @@
   --bg-glow-1: rgba(34, 211, 238, 0.06);
   --bg-glow-2: rgba(168, 85, 247, 0.05);
   --bg-grid-line: rgba(255, 255, 255, 0.025);
+  /* Dimmer still — just the cursor spotlight, should read as barely-there. */
+  --cursor-glow-color: rgba(34, 211, 238, 0.025);
 }
 
 @theme inline {
@@ -106,9 +108,9 @@ body {
   opacity: 1;
   mix-blend-mode: screen;
   background: radial-gradient(
-    circle 240px at var(--cursor-x, 50%) var(--cursor-y, 50%),
-    var(--bg-glow-1) 0%,
-    transparent 70%
+    circle 200px at var(--cursor-x, 50%) var(--cursor-y, 50%),
+    var(--cursor-glow-color) 0%,
+    transparent 60%
   );
 }
 
@@ -172,4 +174,22 @@ body {
 
 .tab-panel-enter-left {
   animation: tab-in-from-left 0.18s ease-out;
+}
+
+/* Line-by-line "typed out" reveal — used for the Translate results (fidelity report,
+   explanation), staggered per-line via inline animation-delay from TypeLine. */
+@keyframes type-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-type-in {
+  opacity: 0;
+  animation: type-in 0.22s ease-out forwards;
 }

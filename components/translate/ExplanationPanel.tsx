@@ -1,45 +1,67 @@
+import TypeLine from "@/components/ui/TypeLine";
 import type { TranslateResult } from "@/lib/types";
 
 type Explanation = NonNullable<TranslateResult["explanation"]>;
 
-export default function ExplanationPanel({ explanation }: { explanation: Explanation }) {
+export default function ExplanationPanel({
+  explanation,
+  startIndex = 0,
+}: {
+  explanation: Explanation;
+  startIndex?: number;
+}) {
+  let i = startIndex;
+  const summaryIndex = i++;
+  const changeIndices = explanation.changes.map(() => i++);
+  const syntaxStartIndex = i;
+  if (explanation.syntaxDifferences.length > 0) i += 1 + explanation.syntaxDifferences.length;
+  const limitationsStartIndex = i;
+  if (explanation.limitations.length > 0) i += 1 + explanation.limitations.length;
+  const performanceIndex = explanation.performanceNotes ? i++ : -1;
+
   return (
     <div className="space-y-4 rounded border border-panel-border bg-panel p-3 text-sm">
-      <div>
+      <TypeLine index={summaryIndex}>
         <h3 className="mb-1 text-sm font-semibold">What changed</h3>
         <p className="text-foreground/80">{explanation.summary}</p>
-      </div>
+      </TypeLine>
       {explanation.changes.length > 0 && (
         <ul className="space-y-2">
-          {explanation.changes.map((c, i) => (
-            <li key={i}>
+          {explanation.changes.map((c, idx) => (
+            <TypeLine as="li" key={idx} index={changeIndices[idx]}>
               <p className="font-medium">{c.title}</p>
               <p className="text-foreground/70">{c.description}</p>
-            </li>
+            </TypeLine>
           ))}
         </ul>
       )}
       {explanation.syntaxDifferences.length > 0 && (
-        <Section title="Syntax differences" items={explanation.syntaxDifferences} />
+        <Section title="Syntax differences" items={explanation.syntaxDifferences} startIndex={syntaxStartIndex} />
       )}
-      {explanation.limitations.length > 0 && <Section title="Limitations" items={explanation.limitations} />}
+      {explanation.limitations.length > 0 && (
+        <Section title="Limitations" items={explanation.limitations} startIndex={limitationsStartIndex} />
+      )}
       {explanation.performanceNotes && (
-        <div>
+        <TypeLine index={performanceIndex}>
           <h3 className="mb-1 text-sm font-semibold">Performance implications</h3>
           <p className="text-foreground/80">{explanation.performanceNotes}</p>
-        </div>
+        </TypeLine>
       )}
     </div>
   );
 }
 
-function Section({ title, items }: { title: string; items: string[] }) {
+function Section({ title, items, startIndex }: { title: string; items: string[]; startIndex: number }) {
   return (
     <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      <TypeLine index={startIndex}>
+        <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      </TypeLine>
       <ul className="list-disc space-y-1 pl-5 text-foreground/80">
         {items.map((item, i) => (
-          <li key={i}>{item}</li>
+          <TypeLine as="li" key={i} index={startIndex + 1 + i}>
+            {item}
+          </TypeLine>
         ))}
       </ul>
     </div>

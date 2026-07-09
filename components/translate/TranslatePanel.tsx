@@ -5,7 +5,7 @@ import CodeEditor from "@/components/editor/CodeEditor";
 import LanguageSelect from "@/components/editor/LanguageSelect";
 import Button from "@/components/ui/Button";
 import TranslationOptions from "./TranslationOptions";
-import FidelityReport from "./FidelityReport";
+import FidelityReport, { fidelityLineCount } from "./FidelityReport";
 import ExplanationPanel from "./ExplanationPanel";
 import { findLanguage } from "@/lib/languages";
 import type { TranslateRequest, TranslateResult } from "@/lib/types";
@@ -157,7 +157,12 @@ export default function TranslatePanel(props: TranslatePanelProps) {
           {result && result.compatible && (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {result.fidelityReport && <FidelityReport report={result.fidelityReport} />}
-              {result.explanation && <ExplanationPanel explanation={result.explanation} />}
+              {result.explanation && (
+                <ExplanationPanel
+                  explanation={result.explanation}
+                  startIndex={result.fidelityReport ? fidelityLineCount(result.fidelityReport) : 0}
+                />
+              )}
               {result.detectedLanguage && (
                 <p className="text-xs text-foreground/50 lg:col-span-2">
                   Detected source language: {result.detectedLanguage}

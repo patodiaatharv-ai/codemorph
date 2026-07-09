@@ -1,7 +1,5 @@
 "use client";
 
-import { useMagnetic } from "@/hooks/useMagnetic";
-
 type Mode = "run" | "translate" | "generate";
 type Theme = "dark" | "light";
 
@@ -28,19 +26,33 @@ export default function TopNav({ mode, onModeChange, theme, onToggleTheme }: Top
         </span>
         <nav className="flex items-center gap-1">
           {TABS.map((tab) => (
-            <MagneticTabButton key={tab.id} active={mode === tab.id} onClick={() => onModeChange(tab.id)}>
+            <button
+              key={tab.id}
+              onClick={() => onModeChange(tab.id)}
+              className={`relative rounded px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
+                mode === tab.id
+                  ? "bg-gradient-to-r from-accent to-accent-2 text-white shadow-[0_0_16px_var(--glow-accent)]"
+                  : "text-foreground/70 hover:bg-panel-border hover:text-foreground"
+              }`}
+            >
               {tab.label}
-            </MagneticTabButton>
+            </button>
           ))}
         </nav>
-        <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+        <div className="hidden items-center gap-1.5 sm:flex">
           {TABS.map((tab) => (
-            <span
+            <button
               key={tab.id}
-              className={`h-1.5 w-1.5 rounded-full transition-all duration-200 ${
-                mode === tab.id ? "live-dot bg-accent" : "bg-panel-border"
-              }`}
-            />
+              onClick={() => onModeChange(tab.id)}
+              aria-label={`Go to ${tab.label}`}
+              className="p-1"
+            >
+              <span
+                className={`block h-1.5 w-1.5 rounded-full transition-all duration-200 ${
+                  mode === tab.id ? "live-dot bg-accent" : "bg-panel-border hover:bg-foreground/40"
+                }`}
+              />
+            </button>
           ))}
         </div>
       </div>
@@ -54,33 +66,5 @@ export default function TopNav({ mode, onModeChange, theme, onToggleTheme }: Top
         </button>
       </div>
     </header>
-  );
-}
-
-function MagneticTabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const { ref, onMouseMove, onMouseLeave } = useMagnetic<HTMLButtonElement>();
-
-  return (
-    <button
-      ref={ref}
-      onMouseMove={onMouseMove}
-      onMouseLeave={onMouseLeave}
-      onClick={onClick}
-      className={`relative rounded px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
-        active
-          ? "bg-gradient-to-r from-accent to-accent-2 text-white shadow-[0_0_16px_var(--glow-accent)]"
-          : "text-foreground/70 hover:bg-panel-border hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
   );
 }

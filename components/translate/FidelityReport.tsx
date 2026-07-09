@@ -1,26 +1,35 @@
+import TypeLine from "@/components/ui/TypeLine";
 import type { TranslateResult } from "@/lib/types";
 
 type Report = NonNullable<TranslateResult["fidelityReport"]>;
 
-export default function FidelityReport({ report }: { report: Report }) {
+// How many "lines" this component will render for a given report — used by TranslatePanel to
+// offset ExplanationPanel's stagger so it starts typing in only after this column finishes.
+export function fidelityLineCount(report: Report): number {
+  return 1 + Math.max(report.notes.length, 1);
+}
+
+export default function FidelityReport({ report, startIndex = 0 }: { report: Report; startIndex?: number }) {
   const scoreColor =
     report.score >= 90 ? "text-emerald-400" : report.score >= 70 ? "text-amber-400" : "text-red-400";
 
   return (
     <div className="rounded border border-panel-border bg-panel p-3">
-      <div className="mb-2 flex items-baseline justify-between">
+      <TypeLine index={startIndex} className="mb-2 flex items-baseline justify-between">
         <h3 className="text-sm font-semibold">Translation Fidelity Report</h3>
         <span className={`text-lg font-bold ${scoreColor}`}>{report.score}%</span>
-      </div>
+      </TypeLine>
       {report.notes.length === 0 ? (
-        <p className="text-sm text-foreground/50">No semantic equivalence concerns flagged.</p>
+        <TypeLine index={startIndex + 1} className="text-sm text-foreground/50">
+          No semantic equivalence concerns flagged.
+        </TypeLine>
       ) : (
         <ul className="space-y-1.5">
           {report.notes.map((note, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm">
+            <TypeLine as="li" key={i} index={startIndex + 1 + i} className="flex items-start gap-2 text-sm">
               <SeverityBadge severity={note.severity} />
               <span className="text-foreground/80">{note.description}</span>
-            </li>
+            </TypeLine>
           ))}
         </ul>
       )}
