@@ -92,6 +92,26 @@ body {
   background: radial-gradient(circle at 80% 75%, var(--bg-glow-2) 0%, transparent 40%);
 }
 
+/* Soft glow that follows the cursor, like a flashlight — dark mode only, additive so it never
+   washes out text underneath. Position driven by --cursor-x/--cursor-y set via JS in CursorGlow. */
+.cursor-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.dark .cursor-glow {
+  opacity: 1;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle 240px at var(--cursor-x, 50%) var(--cursor-y, 50%),
+    var(--bg-glow-1) 0%,
+    transparent 70%
+  );
+}
+
 /* Slow, gentle breathing glow — used for the "running" editor border and live indicators */
 @keyframes glow-pulse {
   0%,

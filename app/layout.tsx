@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import CursorGlow from "@/components/layout/CursorGlow";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,6 +34,7 @@ export default function RootLayout({
         suppressHydrationWarning
       >
         <div className="animated-grid-bg" aria-hidden="true" />
+        <CursorGlow />
         {children}
       </body>
     </html>
