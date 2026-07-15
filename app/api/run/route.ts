@@ -15,7 +15,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await executeCode(body.language, body.code, body.stdin ?? "");
+    const result = await executeCode(
+      body.language,
+      body.code,
+      body.stdin ?? "",
+      body.optimizationLevel,
+      body.additionalFiles
+    );
     return NextResponse.json(result);
   } catch (err) {
     return NextResponse.json(

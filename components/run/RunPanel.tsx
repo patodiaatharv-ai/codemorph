@@ -6,17 +6,26 @@ import LanguageSelect from "@/components/editor/LanguageSelect";
 import Button from "@/components/ui/Button";
 import OutputPanel from "./OutputPanel";
 import LiveTerminal from "./LiveTerminal";
-import { findLanguage, LIVE_RUN_LANGUAGES } from "@/lib/languages";
+import PyodideTerminal from "./PyodideTerminal";
+import FileTabs, { RunFileTab } from "./FileTabs";
+import { findLanguage } from "@/lib/languages";
 import { parseCodeError } from "@/lib/errorParser";
-import type { RunResult } from "@/lib/types";
+import type { OptimizationLevel, RunFile, RunResult } from "@/lib/types";
+
+const OPT_LEVELS: OptimizationLevel[] = ["-O0", "-O1", "-O2", "-O3"];
 
 interface RunPanelProps {
   language: string;
   onLanguageChange: (id: string) => void;
   code: string;
+  // The entry file's code, always used for Run/live execution — may differ from `code` (the
+  // currently-active editor tab) when a secondary file tab is selected.
+  entryCode: string;
   onCodeChange: (v: string) => void;
   stdin: string;
   onStdinChange: (v: string) => void;
+  optimizationLevel: OptimizationLevel;
+  onOptimizationLevelChange: (level: OptimizationLevel) => void;
   onRun: () => void;
   running: boolean;
   result: RunResult | null;
@@ -24,6 +33,13 @@ interface RunPanelProps {
   onCursorChange: (pos: { line: number; column: number }) => void;
   onUpload: (file: File) => void;
   onDownload: () => void;
+  files: RunFileTab[];
+  activeFileId: string;
+  onFileSelect: (id: string) => void;
+  onFileAdd: () => void;
+  onFileRename: (id: string) => void;
+  onFileDelete: (id: string) => void;
+  additionalFiles: RunFile[];
 }
 
 interface Enrichment {
@@ -35,9 +51,12 @@ export default function RunPanel({
   language,
   onLanguageChange,
   code,
+  entryCode,
   onCodeChange,
   stdin,
   onStdinChange,
+  optimizationLevel,
+  onOptimizationLevelChange,
   onRun,
   running,
   result,
@@ -45,13 +64,24 @@ export default function RunPanel({
   onCursorChange,
   onUpload,
   onDownload,
+  files,
+  activeFileId,
+  onFileSelect,
+  onFileAdd,
+  onFileRename,
+  onFileDelete,
+  additionalFiles,
 }: RunPanelProps) {
   const monacoLang = findLanguage(language)?.monacoId ?? "plaintext";
-  // The live-run WebSocket server is a local-only, unsandboxed dev tool (see
-  // server/live-run-server.mjs) — it's intentionally not part of the public deployment.
-  // Fall back to the normal batch stdin-box flow there instead of a dead connection attempt.
+  // Python's live terminal runs entirely client-side via Pyodide/WASM (see PyodideTerminal) —
+  // no server dependency, so it works identically on the deployed site as it does locally.
+  const isPythonLive = language === "python";
+  // Java's live terminal still shells out to a real local JDK via the WebSocket dev server (see
+  // server/live-run-server.mjs) — intentionally local-only/unsandboxed, not part of the public
+  // deployment. Fall back to the normal batch stdin-box flow there instead of a dead connection.
   const liveRunConfigured = Boolean(process.env.NEXT_PUBLIC_LIVE_RUN_WS_URL);
-  const isLive = liveRunConfigured && LIVE_RUN_LANGUAGES.has(language);
+  const isJavaLive = liveRunConfigured && language === "java";
+  const isLive = isPythonLive || isJavaLive;
 
   const [liveRunSignal, setLiveRunSignal] = useState(0);
   const [liveStatus, setLiveStatus] = useState<"idle" | "running" | "exited" | "error">("idle");
@@ -123,6 +153,22 @@ export default function RunPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-panel-border bg-panel px-3 py-2">
         <div className="flex items-center gap-3">
           <LanguageSelect value={language} onChange={onLanguageChange} label="Language" />
+          {findLanguage(language)?.supportsOptLevel && (
+            <label className="flex items-center gap-1.5 text-xs text-foreground/60">
+              Optimize
+              <select
+                value={optimizationLevel}
+                onChange={(e) => onOptimizationLevelChange(e.target.value as OptimizationLevel)}
+                className="rounded border border-panel-border bg-panel px-1.5 py-1 text-xs text-foreground outline-none"
+              >
+                {OPT_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {isLive && (
             <span className="flex items-center gap-1.5 rounded bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400">
               <span
@@ -155,22 +201,45 @@ export default function RunPanel({
         </div>
       </div>
       <div className="flex flex-1 overflow-hidden">
-        <div className={`flex-1 border-r border-panel-border transition-shadow duration-300 ${isRunning ? "glow-running" : ""}`}>
-          <CodeEditor
-            value={code}
-            onChange={handleCodeChange}
-            language={monacoLang}
-            theme={editorTheme}
-            onRunShortcut={handleRun}
-            onCursorChange={onCursorChange}
-            markers={markers}
+        <div
+          className={`flex flex-1 flex-col border-r border-panel-border transition-shadow duration-300 ${isRunning ? "glow-running" : ""}`}
+        >
+          <FileTabs
+            files={files}
+            activeFileId={activeFileId}
+            onSelect={onFileSelect}
+            onAdd={onFileAdd}
+            onRename={onFileRename}
+            onDelete={onFileDelete}
           />
+          <div className="flex-1">
+            <CodeEditor
+              value={code}
+              onChange={handleCodeChange}
+              language={monacoLang}
+              theme={editorTheme}
+              onRunShortcut={handleRun}
+              onCursorChange={onCursorChange}
+              markers={markers}
+            />
+          </div>
         </div>
-        {isLive ? (
+        {isPythonLive ? (
+          <div className="w-[38%] min-w-[320px]">
+            <PyodideTerminal
+              code={entryCode}
+              files={additionalFiles}
+              runSignal={liveRunSignal}
+              theme={editorTheme === "vs-dark" ? "dark" : "light"}
+              onStatus={setLiveStatus}
+              onError={setLiveErrorOutput}
+            />
+          </div>
+        ) : isJavaLive ? (
           <div className="w-[38%] min-w-[320px]">
             <LiveTerminal
-              language={language as "python" | "java"}
-              code={code}
+              language="java"
+              code={entryCode}
               runSignal={liveRunSignal}
               theme={editorTheme === "vs-dark" ? "dark" : "light"}
               onStatus={setLiveStatus}

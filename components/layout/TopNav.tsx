@@ -1,6 +1,6 @@
 "use client";
 
-type Mode = "run" | "translate" | "generate";
+type Mode = "run" | "translate" | "generate" | "decompile";
 type Theme = "dark" | "light";
 
 interface TopNavProps {
@@ -14,6 +14,7 @@ const TABS: { id: Mode; label: string }[] = [
   { id: "run", label: "Compile & Run" },
   { id: "translate", label: "Translate" },
   { id: "generate", label: "Generate" },
+  { id: "decompile", label: "Decompile" },
 ];
 
 export default function TopNav({ mode, onModeChange, theme, onToggleTheme }: TopNavProps) {

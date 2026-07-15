@@ -6,10 +6,21 @@ export type TranslationStyle =
   | "minimal"
   | "verbose-comments";
 
+export type OptimizationLevel = "-O0" | "-O1" | "-O2" | "-O3";
+
+export interface RunFile {
+  name: string;
+  content: string;
+}
+
 export interface RunRequest {
   language: string;
   code: string;
   stdin?: string;
+  optimizationLevel?: OptimizationLevel;
+  // Sibling files alongside the entry file (e.g. a header, a helper module) — extracted next to
+  // the entry file before compiling/running so #include / import can see them.
+  additionalFiles?: RunFile[];
 }
 
 export interface RunResult {
@@ -23,6 +34,9 @@ export interface RunResult {
   execTimeSeconds?: number;
   memoryKb?: number;
   languageUsed: string;
+  // Real compiler/runtime identity (e.g. "GCC 14.1.0") — surfaced in the UI as proof this is a
+  // genuine compile + native execution, not an LLM guessing at output.
+  compilerName?: string;
   error?: string;
 }
 

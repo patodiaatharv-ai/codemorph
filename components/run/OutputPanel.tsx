@@ -12,6 +12,11 @@ export default function OutputPanel({ result, running }: OutputPanelProps) {
         <span>Console</span>
         {result && !result.error && (
           <div className="flex items-center gap-3">
+            {result.compilerName && (
+              <span className="text-foreground/40" title="Real toolchain that compiled/ran this code — not an LLM.">
+                {result.compilerName}
+              </span>
+            )}
             <StatusChip label="Status" value={result.statusDescription} tone={result.success ? "ok" : "error"} />
             <StatusChip label="Exit" value={result.exitCode ?? "—"} tone="neutral" />
             {typeof result.execTimeSeconds === "number" && (

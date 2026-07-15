@@ -349,7 +349,8 @@ Fix the bug and respond with ONLY a single fenced code block containing the comp
 Rules:
 - The code must be complete and runnable on its own (include an entry point / main function if ${req.language} requires one).
 - Use idiomatic conventions and standard library for ${req.language}, as an experienced developer would write it.
-- Respond with ONLY a single fenced code block containing the code. No explanation, no prose, nothing else.`;
+- The request must be an actual programming task (e.g. "sort a list", "parse a CSV", "a REST endpoint"). If it is NOT asking for code — e.g. it asks for song lyrics, an essay, a story, general chit-chat, or any other non-programming content — do NOT invent an unrelated program to route around this. Instead respond with ONLY a single line starting with exactly "REFUSE:" followed by a one-sentence reason.
+- Otherwise, respond with ONLY a single fenced code block containing the code. No explanation, no prose, nothing else.`;
 
     const completion = await createChatCompletionWithFallback(openai, {
       messages: [
@@ -359,6 +360,13 @@ Rules:
     });
 
     const content = completion.choices[0]?.message?.content?.trim();
+
+    if (content?.startsWith("REFUSE:")) {
+      throw new Error(
+        `This doesn't look like a code request: ${content.slice("REFUSE:".length).trim()}`
+      );
+    }
+
     const code = content ? extractCodeBlock(content) : "";
     if (!code) {
       previousIssue = "The AI model did not return any code.";

@@ -1,5 +1,15 @@
+import JSZip from "jszip";
 import { findLanguage } from "./languages";
-import type { RunResult } from "./types";
+import type { OptimizationLevel, RunFile, RunResult } from "./types";
+
+// ce.judge0.com's own /config_info reports defaults of 5s CPU / 10s wall / 256MB — fine for
+// "Hello World" but too tight for anything with real loops/recursion/allocation, which is
+// exactly what caused "can't run complex code" feedback. Raise them within the instance's own
+// advertised maxima (max_cpu_time_limit 20, max_wall_time_limit 30, max_memory_limit 2048000).
+const CPU_TIME_LIMIT = 15;
+const WALL_TIME_LIMIT = 25;
+const MEMORY_LIMIT_KB = 512000;
+const STACK_LIMIT_KB = 128000;
 
 const JUDGE0_BASE = process.env.JUDGE0_API_URL ?? "https://ce.judge0.com";
 
@@ -30,7 +40,13 @@ function normalizeJavaSource(code: string): string {
   return result;
 }
 
-export async function executeCode(languageId: string, code: string, stdin: string): Promise<RunResult> {
+export async function executeCode(
+  languageId: string,
+  code: string,
+  stdin: string,
+  optimizationLevel?: OptimizationLevel,
+  additionalFiles?: RunFile[]
+): Promise<RunResult> {
   const meta = findLanguage(languageId);
   if (!meta) {
     return {
@@ -47,6 +63,15 @@ export async function executeCode(languageId: string, code: string, stdin: strin
 
   const submittedCode = meta.id === "java" ? normalizeJavaSource(code) : code;
 
+  let additionalFilesBase64: string | undefined;
+  if (additionalFiles && additionalFiles.length > 0) {
+    const zip = new JSZip();
+    for (const file of additionalFiles) {
+      if (file.name.trim()) zip.file(file.name, file.content);
+    }
+    additionalFilesBase64 = await zip.generateAsync({ type: "base64" });
+  }
+
   const start = Date.now();
   let res: Response;
   try {
@@ -57,6 +82,12 @@ export async function executeCode(languageId: string, code: string, stdin: strin
         source_code: Buffer.from(submittedCode, "utf-8").toString("base64"),
         language_id: meta.judge0Id,
         stdin: Buffer.from(stdin ?? "", "utf-8").toString("base64"),
+        cpu_time_limit: CPU_TIME_LIMIT,
+        wall_time_limit: WALL_TIME_LIMIT,
+        memory_limit: MEMORY_LIMIT_KB,
+        stack_limit: STACK_LIMIT_KB,
+        ...(meta.supportsOptLevel && optimizationLevel ? { compiler_options: optimizationLevel } : {}),
+        ...(additionalFilesBase64 ? { additional_files: additionalFilesBase64 } : {}),
       }),
     });
   } catch (err) {
@@ -101,5 +132,6 @@ export async function executeCode(languageId: string, code: string, stdin: strin
     execTimeSeconds: data.time ? Number(data.time) : undefined,
     memoryKb: typeof data.memory === "number" ? data.memory : undefined,
     languageUsed: meta.label,
+    compilerName: meta.compilerName,
   };
 }

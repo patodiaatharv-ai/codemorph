@@ -6,16 +6,33 @@ import StatusBar from "@/components/layout/StatusBar";
 import RunPanel from "@/components/run/RunPanel";
 import TranslatePanel from "@/components/translate/TranslatePanel";
 import GeneratePanel from "@/components/generate/GeneratePanel";
+import DecompilePanel from "@/components/decompile/DecompilePanel";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { findLanguage, languageLabel } from "@/lib/languages";
-import type { GenerateRequest, RunResult, TranslateRequest, TranslateResult, TranslationStyle } from "@/lib/types";
+import type {
+  GenerateRequest,
+  OptimizationLevel,
+  RunResult,
+  TranslateRequest,
+  TranslateResult,
+  TranslationStyle,
+} from "@/lib/types";
 
 const DEFAULT_CODE = findLanguage("python")!.sampleCode;
 
-type Mode = "run" | "translate" | "generate";
+type Mode = "run" | "translate" | "generate" | "decompile";
 type Theme = "dark" | "light";
 
-const MODE_ORDER: readonly Mode[] = ["run", "translate", "generate"];
+const MODE_ORDER: readonly Mode[] = ["run", "translate", "generate", "decompile"];
+
+interface RunFileState {
+  id: string;
+  name: string;
+  code: string;
+}
+
+let fileIdCounter = 0;
+const nextFileId = () => `f${++fileIdCounter}-${Date.now().toString(36)}`;
 
 export default function Home() {
   const [mode, setMode] = useState<Mode>("run");
@@ -33,8 +50,18 @@ export default function Home() {
   const swipeRef = useSwipeTabs(MODE_ORDER, mode, changeMode);
 
   const [runLanguage, setRunLanguage] = useState("python");
-  const [runCode, setRunCode] = useState(DEFAULT_CODE);
+  const [runFiles, setRunFiles] = useState<RunFileState[]>([
+    { id: "entry", name: findLanguage("python")!.fileName, code: DEFAULT_CODE },
+  ]);
+  const [activeFileId, setActiveFileId] = useState("entry");
+  const activeFile = runFiles.find((f) => f.id === activeFileId) ?? runFiles[0];
+  const runCode = activeFile.code;
+  const setRunCode = (code: string) => {
+    setRunFiles((files) => files.map((f) => (f.id === activeFile.id ? { ...f, code } : f)));
+  };
+  const additionalFiles = runFiles.slice(1).map((f) => ({ name: f.name, content: f.code }));
   const [stdin, setStdin] = useState("");
+  const [optimizationLevel, setOptimizationLevel] = useState<OptimizationLevel>("-O2");
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
 
@@ -66,7 +93,13 @@ export default function Home() {
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language: runLanguage, code: runCode, stdin }),
+        body: JSON.stringify({
+          language: runLanguage,
+          code: runFiles[0].code,
+          stdin,
+          optimizationLevel,
+          additionalFiles,
+        }),
       });
       const data = await res.json();
       setRunResult(data);
@@ -84,7 +117,8 @@ export default function Home() {
     } finally {
       setRunning(false);
     }
-  }, [runLanguage, runCode, stdin]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runLanguage, runFiles, stdin, optimizationLevel]);
 
   const handleTranslate = useCallback(async () => {
     setTranslating(true);
@@ -147,24 +181,111 @@ export default function Home() {
 
   const handleOpenGeneratedInRun = () => {
     if (!generatedCode) return;
+    const entryId = "entry";
     setRunLanguage(generateLanguage);
-    setRunCode(generatedCode);
+    setRunFiles([{ id: entryId, name: findLanguage(generateLanguage)?.fileName ?? "main.txt", code: generatedCode }]);
+    setActiveFileId(entryId);
     changeMode("run");
   };
 
   const handleRunLanguageChange = (id: string) => {
+    const entry = runFiles[0];
     const prevSample = findLanguage(runLanguage)?.sampleCode;
-    const isUnmodified = runCode.trim() === "" || runCode === prevSample;
+    const isUnmodified = entry.code.trim() === "" || entry.code === prevSample;
+    const newMeta = findLanguage(id);
     setRunLanguage(id);
-    if (isUnmodified) {
-      setRunCode(findLanguage(id)?.sampleCode ?? "");
-    }
+    setRunFiles((files) =>
+      files.map((f, i) =>
+        i === 0
+          ? { ...f, name: newMeta?.fileName ?? f.name, code: isUnmodified ? (newMeta?.sampleCode ?? f.code) : f.code }
+          : f
+      )
+    );
   };
 
   const handleRunUpload = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => setRunCode(String(reader.result ?? ""));
     reader.readAsText(file);
+  };
+
+  const handleFileAdd = () => {
+    const ext = findLanguage(runLanguage)?.fileName.split(".").pop() ?? "txt";
+    const id = nextFileId();
+    setRunFiles((files) => [...files, { id, name: `file${files.length}.${ext}`, code: "" }]);
+    setActiveFileId(id);
+  };
+
+  const handleFileRename = (id: string) => {
+    const file = runFiles.find((f) => f.id === id);
+    if (!file) return;
+    const name = window.prompt("Rename file", file.name);
+    if (!name || !name.trim()) return;
+    setRunFiles((files) => files.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
+  };
+
+  const handleFileDelete = (id: string) => {
+    if (runFiles.length <= 1) return;
+    const idx = runFiles.findIndex((f) => f.id === id);
+    const next = runFiles.filter((f) => f.id !== id);
+    setRunFiles(next);
+    if (activeFileId === id) {
+      setActiveFileId(next[Math.max(0, idx - 1)].id);
+    }
+  };
+
+  const [decompiling, setDecompiling] = useState(false);
+  const [decompiledFileName, setDecompiledFileName] = useState<string | null>(null);
+  const [decompiledSource, setDecompiledSource] = useState<string | null>(null);
+  const [decompileError, setDecompileError] = useState<string | null>(null);
+
+  const handleDecompile = async (file: File) => {
+    setDecompiling(true);
+    setDecompiledSource(null);
+    setDecompileError(null);
+    try {
+      const buffer = await file.arrayBuffer();
+      let binary = "";
+      for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+      const contentBase64 = btoa(binary);
+      const res = await fetch("/api/decompile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: file.name, contentBase64 }),
+      });
+      const data = await res.json();
+      if (data.source) {
+        setDecompiledFileName(file.name);
+        setDecompiledSource(data.source);
+      } else {
+        setDecompileError(data.error ?? "Decompilation failed.");
+      }
+    } catch (err) {
+      setDecompileError(err instanceof Error ? err.message : "Network error decompiling file.");
+    } finally {
+      setDecompiling(false);
+    }
+  };
+
+  const handleDecompileCopy = () => {
+    if (decompiledSource) {
+      navigator.clipboard.writeText(decompiledSource);
+    }
+  };
+
+  const handleDecompileDownload = () => {
+    if (!decompiledSource) return;
+    downloadText((decompiledFileName ?? "Decompiled").replace(/\.class$/, "") + ".java", decompiledSource);
+  };
+
+  const handleOpenDecompiledInRun = () => {
+    if (!decompiledSource) return;
+    const id = nextFileId();
+    const name = (decompiledFileName ?? "Main.class").replace(/\.class$/, "") + ".java";
+    setRunLanguage("java");
+    setRunFiles([{ id, name, code: decompiledSource }]);
+    setActiveFileId(id);
+    changeMode("run");
   };
 
   const handleTranslateUpload = (file: File) => {
@@ -184,7 +305,7 @@ export default function Home() {
   };
 
   const handleRunDownload = () => {
-    downloadText(findLanguage(runLanguage)?.fileName ?? "code.txt", runCode);
+    downloadText(activeFile.name, runCode);
   };
 
   const handleTranslateDownload = () => {
@@ -204,7 +325,9 @@ export default function Home() {
       ? languageLabel(runLanguage)
       : mode === "translate"
         ? languageLabel(sourceLanguage)
-        : languageLabel(generateLanguage);
+        : mode === "generate"
+          ? languageLabel(generateLanguage)
+          : "Java";
 
   return (
     <div className="flex h-screen flex-col">
@@ -224,6 +347,8 @@ export default function Home() {
               onCodeChange={setRunCode}
               stdin={stdin}
               onStdinChange={setStdin}
+              optimizationLevel={optimizationLevel}
+              onOptimizationLevelChange={setOptimizationLevel}
               onRun={handleRun}
               running={running}
               result={runResult}
@@ -231,6 +356,14 @@ export default function Home() {
               onCursorChange={setCursor}
               onUpload={handleRunUpload}
               onDownload={handleRunDownload}
+              files={runFiles}
+              activeFileId={activeFile.id}
+              onFileSelect={setActiveFileId}
+              onFileAdd={handleFileAdd}
+              onFileRename={handleFileRename}
+              onFileDelete={handleFileDelete}
+              additionalFiles={additionalFiles}
+              entryCode={runFiles[0].code}
             />
           )}
           {mode === "translate" && (
@@ -270,6 +403,19 @@ export default function Home() {
               onCopy={handleGenerateCopy}
               onDownload={handleGenerateDownload}
               onOpenInRun={handleOpenGeneratedInRun}
+            />
+          )}
+          {mode === "decompile" && (
+            <DecompilePanel
+              onUpload={handleDecompile}
+              decompiling={decompiling}
+              fileName={decompiledFileName}
+              source={decompiledSource}
+              error={decompileError}
+              editorTheme={editorTheme}
+              onCopy={handleDecompileCopy}
+              onDownload={handleDecompileDownload}
+              onOpenInRun={handleOpenDecompiledInRun}
             />
           )}
         </div>
